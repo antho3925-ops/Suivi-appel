@@ -53,15 +53,8 @@ label{font-size:13px;color:var(--mute);display:grid;gap:3px}
 </head>
 <body>
 
-<form id="gate" hidden>
-  <h1>Suivi des appels</h1>
-  <input id="code" type="hidden">
-  <label id="tokWrap" hidden>Jeton GitHub (une seule fois, pour Anthony)<input id="tok" autocomplete="off"></label>
-  <button class="btn pri" type="submit">Valider</button>
-  <div id="gmsg" class="sub"></div>
-</form>
 
-<div id="app" hidden>
+<div id="app">
 <header><div class="wrap">
   <h1>Suivi des appels</h1>
   <div class="me" id="me"></div>
@@ -119,7 +112,7 @@ var DATA_PATH='data.enc.json',DATA_BRANCH='data';
 function $(s){return document.querySelector(s)}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
-var code='vns-genpd-vvwvd',me=ls('vns_vendeur'),cfg=null,db={clients:[],appels:[]},sha=null,busy=false,pending=null,editId=null;
+var code='vns-genpd-vvwvd',me=ls('vns_vendeur'),db={clients:[],appels:[]},busy=false,pending=null,editId=null;
 
 /* ---------- chiffrement (le code d'accès sert de clé) ---------- */
 var te=new TextEncoder(),td=new TextDecoder(),keys={};
@@ -141,63 +134,29 @@ async function dec(box){
   catch(e){throw new Error('CODE')}
 }
 
-/* ---------- GitHub ---------- */
-function repoFromUrl(){
-  var h=location.hostname.split('.')[0],p=location.pathname.split('/').filter(Boolean)[0];
-  return {owner:h,repo:p||h+'.github.io'};
-}
-async function gh(method,path,body){
-  var r=await fetch('https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+path,{method:method,cache:'no-store',headers:{'Authorization':'Bearer '+cfg.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
-  if(!r.ok){var e=new Error('GitHub '+r.status);e.status=r.status;throw e}
-  return r.json();
-}
+/* ---------- stockage partagé ---------- */
+var STORE=null;
 async function pull(){
-  var f=await gh('GET','/contents/'+DATA_PATH+'?ref='+DATA_BRANCH+'&t='+Date.now());
-  var box=JSON.parse(td.decode(unb64(f.content)));
-  db=await dec(box);sha=f.sha;db.clients=db.clients||[];db.appels=db.appels||[];
+  var r=await fetch(STORE,{cache:'no-store',headers:{'Accept':'application/json'}});
+  if(!r.ok)throw new Error('Stockage '+r.status);
+  db=await dec(await r.json());db.clients=db.clients||[];db.appels=db.appels||[];
 }
-async function push(change,label){
-  for(var i=0;i<4;i++){
-    await pull();change(db);
-    var box=await enc(db);
-    try{
-      var r=await gh('PUT','/contents/'+DATA_PATH,{message:label,branch:DATA_BRANCH,sha:sha,content:b64(te.encode(JSON.stringify(box)))});
-      sha=r.content.sha;return;
-    }catch(e){if(e.status!==409&&e.status!==422)throw e}
-  }
-  throw new Error('Conflit, réessaie.');
+async function push(change){
+  await pull();change(db);
+  var r=await fetch(STORE,{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(await enc(db))});
+  if(!r.ok)throw new Error('Stockage '+r.status);
 }
 
 /* ---------- démarrage ---------- */
 function msg(t){$('#msg').innerHTML=t?'<div class="warn">'+esc(t)+'</div>':''}
-function showGate(t,needTok){$('#app').hidden=true;$('#gate').hidden=false;$('#tokWrap').hidden=!needTok;$('#gmsg').textContent=t||''}
-async function loadCfg(){
-  var r=await fetch('config.enc.json?t='+Date.now(),{cache:'no-store'});
-  if(!r.ok)return null;
-  return await dec(await r.json());
-}
 async function start(){
-  $('#gmsg').textContent='Ouverture…';
   try{
-    cfg=await loadCfg();
-    if(!cfg){
-      var tok=$('#tok').value.trim();
-      if(!tok){showGate('Première ouverture : colle le jeton GitHub (une seule fois).',true);return}
-      var rp=repoFromUrl();cfg={owner:rp.owner,repo:rp.repo,token:tok};
-      await pull();
-      var box=await enc(cfg);
-      await gh('PUT','/contents/config.enc.json',{message:'Configuration',content:b64(te.encode(JSON.stringify(box)))});
-    }else{await pull()}
-    $('#gate').hidden=true;$('#app').hidden=false;render();
-  }catch(e){
-    if(e.message==='CODE'){showGate('Données illisibles.',!cfg)}
-    else if(e.status===401||e.status===403||e.status===404){showGate('Accès GitHub refusé ('+e.status+'). Vérifie le jeton.',true);cfg=null}
-    else showGate('Erreur de connexion, réessaie.',false);
-  }
+    if(!STORE){var c=await fetch('config.json?t='+Date.now(),{cache:'no-store'});if(!c.ok)throw new Error('config');STORE=(await c.json()).store}
+    await pull();msg('');render();
+  }catch(e){$('#list').innerHTML='<p class="empty">Chargement impossible. Vérifie ta connexion et recharge la page.</p>'}
 }
-$('#gate').addEventListener('submit',function(e){e.preventDefault();start()});
 async function refresh(){
-  if(busy||!cfg||!$('#dCall').hidden||!$('#dCli').hidden||$('#app').hidden)return;
+  if(busy||!STORE||!$('#dCall').hidden||!$('#dCli').hidden)return;
   try{await pull();render()}catch(e){}
 }
 
@@ -246,7 +205,7 @@ $('#list').addEventListener('click',function(e){
 document.querySelectorAll('[data-close]').forEach(function(b){b.onclick=function(){b.closest('.overlay').hidden=true}});
 async function save(change,label){
   busy=true;msg('Enregistrement…');
-  try{await push(change,label);msg('')}catch(e){msg('Pas enregistré : '+e.message)}
+  try{await push(change);msg('')}catch(e){msg('Pas enregistré : '+e.message)}
   busy=false;render();
 }
 $('#fCall').addEventListener('submit',function(e){
@@ -267,7 +226,7 @@ $('#fCli').addEventListener('submit',function(e){
 });
 
 drawMe();
-if(code){$('#code').value=code;start()}else showGate();
+start();
 setInterval(refresh,30000);
 })();
 </script>
