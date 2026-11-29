@@ -135,22 +135,42 @@ async function dec(box){
 }
 
 /* ---------- stockage ---------- */
-/* Les fiches viennent de data.enc.json ; les appels et modifications sont gardés sur ce téléphone. */
-var base=null;
+/* Fiches : data.enc.json. Appels : stockage Google partagé si API est rempli, sinon ce téléphone. */
+var API='';
+var base=null,remote=null;
 function local(){try{return JSON.parse(localStorage.getItem('vns_local')||'{}')}catch(e){return {}}}
 function saveLocal(l){try{localStorage.setItem('vns_local',JSON.stringify(l))}catch(e){}}
 function merge(){
-  var l=local(),ed=l.edits||{},added=l.added||[];
+  var l=remote||local(),ed=l.edits||{},added=l.added||[];
   db={clients:added.concat(base.clients.map(function(c){return ed[c.id]?Object.assign({},c,ed[c.id]):c})),appels:(base.appels||[]).concat(l.appels||[])};
+}
+async function post(list){
+  var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(list)});
+  if(!r.ok)throw new Error('réseau');remote=await r.json();
 }
 async function pull(){
   if(!base){var r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('data');base=await dec(await r.json())}
+  if(API){
+    var l=local(),up=[];
+    (l.appels||[]).forEach(function(a){up.push(Object.assign({type:'appel'},a))});
+    Object.keys(l.edits||{}).forEach(function(id){up.push({type:'fiche',id:id,data:l.edits[id]})});
+    (l.added||[]).slice().reverse().forEach(function(c){up.push({type:'fiche',id:c.id,isNew:true,data:c})});
+    if(up.length){await post(up);saveLocal({})}
+    else{var g=await fetch(API+'?t='+Date.now(),{cache:'no-store'});if(!g.ok)throw new Error('réseau');remote=await g.json()}
+  }
   merge();
 }
 async function push(change){
-  var l=local();l.appels=l.appels||[];l.edits=l.edits||{};l.added=l.added||[];
-  var shim={appels:{push:function(a){l.appels.push(a)}},clients:db.clients};
-  change(shim,l);saveLocal(l);merge();
+  var l=API?{appels:[],edits:{},added:[]}:local();l.appels=l.appels||[];l.edits=l.edits||{};l.added=l.added||[];
+  var known=(remote&&remote.added)||l.added;
+  change({appels:{push:function(a){l.appels.push(a)}},clients:db.clients},Object.assign(l,API?{added:known.map(function(x){return Object.assign({},x)})}:{}));
+  if(API){
+    var up=l.appels.map(function(a){return Object.assign({type:'appel'},a)});
+    Object.keys(l.edits).forEach(function(id){up.push({type:'fiche',id:id,data:l.edits[id]})});
+    l.added.forEach(function(c){var old=known.filter(function(x){return x.id===c.id})[0];if(!old||JSON.stringify(old)!==JSON.stringify(c))up.push({type:'fiche',id:c.id,isNew:true,data:c})});
+    await post(up);
+  }else saveLocal(l);
+  merge();
 }
 
 /* ---------- démarrage ---------- */
