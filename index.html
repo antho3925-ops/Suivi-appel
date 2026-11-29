@@ -142,11 +142,16 @@ function local(){try{return JSON.parse(localStorage.getItem('vns_local')||'{}')}
 function saveLocal(l){try{localStorage.setItem('vns_local',JSON.stringify(l))}catch(e){}}
 function merge(){
   var l=remote||local(),ed=l.edits||{},added=l.added||[];
-  db={clients:added.concat(base.clients.map(function(c){return ed[c.id]?Object.assign({},c,ed[c.id]):c})),appels:(base.appels||[]).concat(l.appels||[])};
+  db={clients:added.concat(base.clients.map(function(c){return ed[c.id]?Object.assign({},c,ed[c.id]):c})),appels:(function(){var seen={};return (base.appels||[]).concat(l.appels||[]).filter(function(a){var k=a.clientId+'|'+a.vendeur+'|'+a.at;if(seen[k])return false;seen[k]=1;return true})})()};
+}
+async function get(){
+  var g=await fetch(API+'?t='+Date.now(),{cache:'no-store'});
+  if(!g.ok)throw new Error('GET '+g.status);var t=await g.text();
+  try{remote=JSON.parse(t)}catch(x){throw new Error('GET réponse: '+t.slice(0,40))}
 }
 async function post(list){
-  var r=await fetch(API,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(list)});
-  if(!r.ok)throw new Error('POST '+r.status);var t=await r.text();try{remote=JSON.parse(t)}catch(x){throw new Error('POST réponse: '+t.slice(0,40))}
+  await fetch(API,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(list)});
+  await get();
 }
 async function pull(){
   if(!base){var r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('data');base=await dec(await r.json())}
@@ -156,7 +161,7 @@ async function pull(){
     Object.keys(l.edits||{}).forEach(function(id){up.push({type:'fiche',id:id,data:l.edits[id]})});
     (l.added||[]).slice().reverse().forEach(function(c){up.push({type:'fiche',id:c.id,isNew:true,data:c})});
     if(up.length){await post(up);saveLocal({})}
-    else{var g=await fetch(API+'?t='+Date.now(),{cache:'no-store'});if(!g.ok)throw new Error('GET '+g.status);var t=await g.text();try{remote=JSON.parse(t)}catch(x){throw new Error('GET réponse: '+t.slice(0,40))}}
+    else await get();
     apiOk=true;
   }catch(e){apiOk=false;remote=null;msg('Partage momentanément indisponible : tes appels sont gardés sur ce téléphone et seront envoyés plus tard. ('+String(e&&e.message||e).slice(0,80)+')')}
   merge();
