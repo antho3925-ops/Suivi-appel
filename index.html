@@ -136,7 +136,7 @@ async function dec(box){
 
 /* ---------- stockage ---------- */
 /* Fiches : data.enc.json. Appels : stockage Google partagé si API est rempli, sinon ce téléphone. */
-var API='';
+var API='https://script.google.com/macros/s/AKfycbyy0vNZdP4AnovoNwQE1FpcbPvDkCmGLvy25030vDTKjeoHOu84X_rMUNioy5V5OaeA0A/exec',apiOk=true;
 var base=null,remote=null;
 function local(){try{return JSON.parse(localStorage.getItem('vns_local')||'{}')}catch(e){return {}}}
 function saveLocal(l){try{localStorage.setItem('vns_local',JSON.stringify(l))}catch(e){}}
@@ -150,21 +150,22 @@ async function post(list){
 }
 async function pull(){
   if(!base){var r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('data');base=await dec(await r.json())}
-  if(API){
+  if(API)try{
     var l=local(),up=[];
     (l.appels||[]).forEach(function(a){up.push(Object.assign({type:'appel'},a))});
     Object.keys(l.edits||{}).forEach(function(id){up.push({type:'fiche',id:id,data:l.edits[id]})});
     (l.added||[]).slice().reverse().forEach(function(c){up.push({type:'fiche',id:c.id,isNew:true,data:c})});
     if(up.length){await post(up);saveLocal({})}
     else{var g=await fetch(API+'?t='+Date.now(),{cache:'no-store'});if(!g.ok)throw new Error('réseau');remote=await g.json()}
-  }
+    apiOk=true;
+  }catch(e){apiOk=false;remote=null;msg('Partage momentanément indisponible : tes appels sont gardés sur ce téléphone et seront envoyés plus tard.')}
   merge();
 }
 async function push(change){
-  var l=API?{appels:[],edits:{},added:[]}:local();l.appels=l.appels||[];l.edits=l.edits||{};l.added=l.added||[];
+  var on=API&&apiOk&&remote,l=on?{appels:[],edits:{},added:[]}:local();l.appels=l.appels||[];l.edits=l.edits||{};l.added=l.added||[];
   var known=(remote&&remote.added)||l.added;
-  change({appels:{push:function(a){l.appels.push(a)}},clients:db.clients},Object.assign(l,API?{added:known.map(function(x){return Object.assign({},x)})}:{}));
-  if(API){
+  change({appels:{push:function(a){l.appels.push(a)}},clients:db.clients},Object.assign(l,on?{added:known.map(function(x){return Object.assign({},x)})}:{}));
+  if(on){
     var up=l.appels.map(function(a){return Object.assign({type:'appel'},a)});
     Object.keys(l.edits).forEach(function(id){up.push({type:'fiche',id:id,data:l.edits[id]})});
     l.added.forEach(function(c){var old=known.filter(function(x){return x.id===c.id})[0];if(!old||JSON.stringify(old)!==JSON.stringify(c))up.push({type:'fiche',id:c.id,isNew:true,data:c})});
@@ -177,7 +178,7 @@ async function push(change){
 function msg(t){$('#msg').innerHTML=t?'<div class="warn">'+esc(t)+'</div>':''}
 async function start(){
   try{
-    await pull();msg('');render();
+    msg('');await pull();render();
   }catch(e){$('#list').innerHTML='<p class="empty">Chargement impossible. Vérifie ta connexion et recharge la page.</p>'}
 }
 async function refresh(){
