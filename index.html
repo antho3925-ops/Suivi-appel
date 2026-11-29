@@ -134,29 +134,34 @@ async function dec(box){
   catch(e){throw new Error('CODE')}
 }
 
-/* ---------- stockage partagé ---------- */
-var STORE=null;
+/* ---------- stockage ---------- */
+/* Les fiches viennent de data.enc.json ; les appels et modifications sont gardés sur ce téléphone. */
+var base=null;
+function local(){try{return JSON.parse(localStorage.getItem('vns_local')||'{}')}catch(e){return {}}}
+function saveLocal(l){try{localStorage.setItem('vns_local',JSON.stringify(l))}catch(e){}}
+function merge(){
+  var l=local(),ed=l.edits||{},added=l.added||[];
+  db={clients:added.concat(base.clients.map(function(c){return ed[c.id]?Object.assign({},c,ed[c.id]):c})),appels:(base.appels||[]).concat(l.appels||[])};
+}
 async function pull(){
-  var r=await fetch(STORE,{cache:'no-store',headers:{'Accept':'application/json'}});
-  if(!r.ok)throw new Error('Stockage '+r.status);
-  db=await dec(await r.json());db.clients=db.clients||[];db.appels=db.appels||[];
+  if(!base){var r=await fetch('data.enc.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('data');base=await dec(await r.json())}
+  merge();
 }
 async function push(change){
-  await pull();change(db);
-  var r=await fetch(STORE,{method:'PUT',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify(await enc(db))});
-  if(!r.ok)throw new Error('Stockage '+r.status);
+  var l=local();l.appels=l.appels||[];l.edits=l.edits||{};l.added=l.added||[];
+  var shim={appels:{push:function(a){l.appels.push(a)}},clients:db.clients};
+  change(shim,l);saveLocal(l);merge();
 }
 
 /* ---------- démarrage ---------- */
 function msg(t){$('#msg').innerHTML=t?'<div class="warn">'+esc(t)+'</div>':''}
 async function start(){
   try{
-    if(!STORE){var c=await fetch('config.json?t='+Date.now(),{cache:'no-store'});if(!c.ok)throw new Error('config');STORE=(await c.json()).store}
     await pull();msg('');render();
   }catch(e){$('#list').innerHTML='<p class="empty">Chargement impossible. Vérifie ta connexion et recharge la page.</p>'}
 }
 async function refresh(){
-  if(busy||!STORE||!$('#dCall').hidden||!$('#dCli').hidden)return;
+  if(busy||!base||!$('#dCall').hidden||!$('#dCli').hidden)return;
   try{await pull();render()}catch(e){}
 }
 
@@ -181,7 +186,7 @@ function render(){
   if(!rows.length){$('#list').innerHTML='<p class="empty">Aucun client ne correspond.</p>';return}
   $('#list').innerHTML=rows.map(function(c){
     var hs=h[c.id]||[],l=hs[0],i=l?RES.indexOf(l.res):-1;
-    var tag=i>=0?'<span class="tag t-'+i+'">'+esc(l.res)+'</span>':'<span class="tag t-x">Pas encore appelé</span>';
+    var tag=i>=0?'<span class="tag t-'+i+'">'+esc(l.res)+'</span>':'<span class="tag t-x">Pas appelé</span>';
     var last=i>=0?'<div class="last"><b>'+esc(l.vendeur)+'</b> · '+esc(fmt(l.at))+' · '+esc(l.res)+(l.note?'<br>'+esc(l.note):'')+(hs.length>1?'<br><span class="sub">'+hs.length+' appels au total</span>':'')+'</div>':'';
     var info=[['Type',c.type],['Statut',c.statut],['Date RDV',c.date],['Reporté au',c.reporte],['Adresse',[c.adresse,c.ville].filter(Boolean).join(', ')],['Logement',[c.logement,c.etage].filter(Boolean).join(', ')],['Personnes',c.pers],['Agenda',c.agenda],['Commentaire',c.commentaire],['Suivi',c.suivi]].filter(function(x){return x[1]}).map(function(x){return '<div><span>'+x[0]+' :</span> '+esc(x[1])+'</div>'}).join('');
     var hl=hs.length?'<ul class="hist">'+hs.map(function(x){return '<li><b>'+esc(x.vendeur)+'</b> · '+esc(fmt(x.at))+' · '+esc(x.res)+(x.note?' — '+esc(x.note):'')+'</li>'}).join('')+'</ul>':'';
@@ -222,7 +227,7 @@ $('#add').onclick=function(){openCli(null)};
 $('#fCli').addEventListener('submit',function(e){
   e.preventDefault();var v={};FIELDS.forEach(function(k){v[k]=$('#k_'+k).value.trim().slice(0,1000)});
   if(!v.nom)return;var id=editId||('n'+Date.now().toString(36));$('#dCli').hidden=true;
-  save(function(d){var c=d.clients.filter(function(x){return x.id===id})[0];if(c)Object.assign(c,v);else d.clients.unshift(Object.assign({id:id},v))},'Fiche');
+  save(function(d,l){if(db.clients.some(function(x){return x.id===id})){var ad=l.added.filter(function(x){return x.id===id})[0];if(ad)Object.assign(ad,v);else l.edits[id]=Object.assign(l.edits[id]||{},v)}else l.added.unshift(Object.assign({id:id},v))},'Fiche');
 });
 
 drawMe();
