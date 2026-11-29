@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<title>Suivi des appels</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#fff;--card:#fff;--ink:#111418;--mute:#5f6670;--line:#e4e7eb;--soft:#f4f6f8;--blue:#1f5eff;--ok:#0f8a4b;--ko:#c62828;--nr:#b26a00;--cb:#5b4bd6;--warn:#fff6e0}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1115;--card:#171a21;--ink:#eef0f3;--mute:#9aa1ab;--line:#2a2f38;--soft:#1d2129;--blue:#6f9bff;--ok:#3fcf86;--ko:#ff6b6b;--nr:#f0b14a;--cb:#a99bff;--warn:#2b2412}}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;margin:0}
+.wrap{max-width:860px;margin:0 auto;padding:0 16px}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5;padding:14px 0 12px}
+h1{font-size:23px;letter-spacing:-.02em;margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.me{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font:inherit;font-size:15px;cursor:pointer;min-height:38px}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px;width:100%}
+#q{flex:1 1 200px}#f{flex:0 1 190px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;min-height:42px;background:var(--soft);color:var(--ink)}
+.btn.pri{background:var(--blue);color:#fff}
+.sub{color:var(--mute);font-size:14px}
+.warn{background:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px}
+main{padding:14px 16px 60px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:var(--card)}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.name{font-weight:700;font-size:17px;line-height:1.25}
+.tag{display:inline-block;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600;white-space:nowrap;color:#fff}
+.t-0{background:var(--ok)}.t-1{background:var(--nr)}.t-2{background:var(--cb)}.t-3{background:var(--ko)}.t-x{background:var(--soft);color:var(--mute)}
+.last{margin-top:8px;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+.tel{font-weight:600;color:var(--blue);text-decoration:none;white-space:nowrap}
+.acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.acts button{font:inherit;font-size:14px;font-weight:600;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 4px;cursor:pointer;min-height:44px}
+.a-0{color:var(--ok)}.a-1{color:var(--nr)}.a-2{color:var(--cb)}.a-3{color:var(--ko)}
+details{margin-top:8px}summary{cursor:pointer;color:var(--mute);font-size:14px}
+.info{font-size:14px;margin-top:8px;display:grid;gap:3px}.info span{color:var(--mute)}
+.hist{list-style:none;margin:8px 0 0;padding:0;font-size:14px}.hist li{padding:6px 0;border-top:1px solid var(--line)}
+.link{background:none;border:0;color:var(--blue);font:inherit;font-size:14px;cursor:pointer;padding:6px 0}
+.empty{color:var(--mute);text-align:center;padding:40px 0}
+.stats{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:8px}.stats b{color:var(--ink)}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:12px;z-index:10}
+.dlg{background:var(--card);border-radius:16px;padding:18px;display:grid;gap:10px;width:min(520px,100%);max-height:92vh;overflow:auto}
+.dlg h2{margin:0;font-size:19px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+#gate{max-width:360px;margin:18vh auto 0;padding:0 16px;display:grid;gap:12px}
+[hidden]{display:none!important}
+@media(max-width:520px){.acts{grid-template-columns:1fr 1fr}.grid2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<form id="gate" hidden>
+  <h1>Suivi des appels</h1>
+  <label>Code d'accès<input id="code" autocomplete="off" autocapitalize="off" required></label>
+  <label id="tokWrap" hidden>Jeton GitHub (une seule fois, pour Anthony)<input id="tok" autocomplete="off"></label>
+  <button class="btn pri" type="submit">Entrer</button>
+  <div id="gmsg" class="sub"></div>
+</form>
+
+<div id="app" hidden>
+<header><div class="wrap">
+  <h1>Suivi des appels</h1>
+  <div class="me" id="me"></div>
+  <div class="row">
+    <input id="q" type="search" placeholder="Chercher un nom, une ville, un numéro…">
+    <select id="f">
+      <option value="all">Tous les clients</option>
+      <option value="x">Jamais appelés</option>
+      <option value="0">RDV posé</option>
+      <option value="1">Pas décroché</option>
+      <option value="2">À rappeler</option>
+      <option value="3">Refusé</option>
+    </select>
+    <button class="btn" id="add">+ Client</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div id="msg"></div>
+</div></header>
+<main class="wrap" style="padding-left:16px;padding-right:16px"><div id="list"><p class="empty">Chargement…</p></div></main>
+</div>
+
+<div class="overlay" id="dCall" hidden><form class="dlg" id="fCall">
+  <h2 id="cTitle"></h2>
+  <label>Note (facultatif)<textarea id="cNote" rows="3" placeholder="Ex. rappeler jeudi 18h, RDV le 3.12 à 14h…"></textarea></label>
+  <div class="row"><button class="btn pri" type="submit">Enregistrer</button><button class="btn" type="button" data-close>Annuler</button></div>
+</form></div>
+
+<div class="overlay" id="dCli" hidden><form class="dlg" id="fCli">
+  <h2 id="kTitle">Client</h2>
+  <div class="grid2">
+    <label>Nom<input id="k_nom" required></label>
+    <label>Téléphone<input id="k_tel" inputmode="tel"></label>
+    <label>Adresse<input id="k_adresse"></label>
+    <label>NPA / Ville<input id="k_ville"></label>
+    <label>Type RDV<input id="k_type"></label>
+    <label>Statut<input id="k_statut"></label>
+    <label>Date RDV<input id="k_date"></label>
+    <label>Reporté au<input id="k_reporte"></label>
+    <label>Logement<input id="k_logement"></label>
+    <label>Étage<input id="k_etage"></label>
+    <label>Personnes<input id="k_pers"></label>
+    <label>Agenda (conseiller)<input id="k_agenda"></label>
+  </div>
+  <label>Commentaire<textarea id="k_commentaire" rows="2"></textarea></label>
+  <label>Suivi<textarea id="k_suivi" rows="2"></textarea></label>
+  <div class="row"><button class="btn pri" type="submit">Enregistrer</button><button class="btn" type="button" data-close>Annuler</button></div>
+</form></div>
+
+<script>
+(function(){
+var VENDEURS=['Adrien','Anthony','Charlène','Sofiane'];
+var RES=['RDV posé','Pas décroché','À rappeler','Refusé'];
+var FIELDS=['nom','tel','ville','adresse','type','statut','date','reporte','logement','etage','pers','agenda','commentaire','suivi'];
+var DATA_PATH='data.enc.json',DATA_BRANCH='data';
+function $(s){return document.querySelector(s)}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
+var code=ls('vns_code'),me=ls('vns_vendeur'),cfg=null,db={clients:[],appels:[]},sha=null,busy=false,pending=null,editId=null;
+
+/* ---------- chiffrement (le code d'accès sert de clé) ---------- */
+var te=new TextEncoder(),td=new TextDecoder(),keys={};
+function b64(u){var s='';u=new Uint8Array(u);for(var i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)}
+function unb64(s){var b=atob(s.replace(/\s/g,'')),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+async function key(salt){
+  var id=code+'|'+salt;if(keys[id])return keys[id];
+  var base=await crypto.subtle.importKey('raw',te.encode(code),'PBKDF2',false,['deriveKey']);
+  return keys[id]=await crypto.subtle.deriveKey({name:'PBKDF2',salt:unb64(salt),iterations:310000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function enc(obj,salt){
+  salt=salt||b64(crypto.getRandomValues(new Uint8Array(16)));
+  var iv=crypto.getRandomValues(new Uint8Array(12));
+  var ct=await crypto.subtle.encrypt({name:'AES-GCM',iv:iv},await key(salt),te.encode(JSON.stringify(obj)));
+  return {v:1,salt:salt,iv:b64(iv),ct:b64(ct)};
+}
+async function dec(box){
+  try{var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(box.iv)},await key(box.salt),unb64(box.ct));return JSON.parse(td.decode(pt))}
+  catch(e){throw new Error('CODE')}
+}
+
+/* ---------- GitHub ---------- */
+function repoFromUrl(){
+  var h=location.hostname.split('.')[0],p=location.pathname.split('/').filter(Boolean)[0];
+  return {owner:h,repo:p||h+'.github.io'};
+}
+async function gh(method,path,body){
+  var r=await fetch('https://api.github.com/repos/'+cfg.owner+'/'+cfg.repo+path,{method:method,cache:'no-store',headers:{'Authorization':'Bearer '+cfg.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+  if(!r.ok){var e=new Error('GitHub '+r.status);e.status=r.status;throw e}
+  return r.json();
+}
+async function pull(){
+  var f=await gh('GET','/contents/'+DATA_PATH+'?ref='+DATA_BRANCH+'&t='+Date.now());
+  var box=JSON.parse(td.decode(unb64(f.content)));
+  db=await dec(box);sha=f.sha;db.clients=db.clients||[];db.appels=db.appels||[];
+}
+async function push(change,label){
+  for(var i=0;i<4;i++){
+    await pull();change(db);
+    var box=await enc(db);
+    try{
+      var r=await gh('PUT','/contents/'+DATA_PATH,{message:label,branch:DATA_BRANCH,sha:sha,content:b64(te.encode(JSON.stringify(box)))});
+      sha=r.content.sha;return;
+    }catch(e){if(e.status!==409&&e.status!==422)throw e}
+  }
+  throw new Error('Conflit, réessaie.');
+}
+
+/* ---------- démarrage ---------- */
+function msg(t){$('#msg').innerHTML=t?'<div class="warn">'+esc(t)+'</div>':''}
+function showGate(t,needTok){$('#app').hidden=true;$('#gate').hidden=false;$('#tokWrap').hidden=!needTok;$('#gmsg').textContent=t||''}
+async function loadCfg(){
+  var r=await fetch('config.enc.json?t='+Date.now(),{cache:'no-store'});
+  if(!r.ok)return null;
+  return await dec(await r.json());
+}
+async function start(){
+  $('#gmsg').textContent='Ouverture…';
+  try{
+    cfg=await loadCfg();
+    if(!cfg){
+      var tok=$('#tok').value.trim();
+      if(!tok){showGate('Première ouverture : colle le jeton GitHub (une seule fois).',true);return}
+      var rp=repoFromUrl();cfg={owner:rp.owner,repo:rp.repo,token:tok};
+      await pull();
+      var box=await enc(cfg);
+      await gh('PUT','/contents/config.enc.json',{message:'Configuration',content:b64(te.encode(JSON.stringify(box)))});
+    }else{await pull()}
+    ls('vns_code',code);$('#gate').hidden=true;$('#app').hidden=false;render();
+  }catch(e){
+    if(e.message==='CODE'){ls('vns_code','');showGate('Code incorrect.',!cfg)}
+    else if(e.status===401||e.status===403||e.status===404){showGate('Accès GitHub refusé ('+e.status+'). Vérifie le jeton.',true);cfg=null}
+    else showGate('Erreur de connexion, réessaie.',false);
+  }
+}
+$('#gate').addEventListener('submit',function(e){e.preventDefault();code=$('#code').value.trim().toLowerCase();keys={};start()});
+async function refresh(){
+  if(busy||!cfg||!$('#dCall').hidden||!$('#dCli').hidden||$('#app').hidden)return;
+  try{await pull();render()}catch(e){}
+}
+
+/* ---------- affichage ---------- */
+function drawMe(){
+  $('#me').innerHTML='<span class="sub">Je suis :</span>'+VENDEURS.map(function(s){return '<button class="chip'+(s===me?' on':'')+'" data-s="'+esc(s)+'">'+esc(s)+'</button>'}).join('');
+}
+$('#me').addEventListener('click',function(e){var b=e.target.closest('[data-s]');if(!b)return;me=b.getAttribute('data-s');ls('vns_vendeur',me);msg('');drawMe()});
+function fmt(t){var d=new Date(t);return d.toLocaleDateString('fr-CH',{weekday:'short',day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('fr-CH',{hour:'2-digit',minute:'2-digit'})}
+function hist(){var m={};db.appels.forEach(function(c){(m[c.clientId]=m[c.clientId]||[]).push(c)});for(var k in m)m[k].sort(function(a,b){return b.at-a.at});return m}
+
+function render(){
+  var q=$('#q').value.trim().toLowerCase(),f=$('#f').value,h=hist(),cnt={x:0,0:0,1:0,2:0,3:0};
+  db.clients.forEach(function(c){var l=(h[c.id]||[])[0],i=l?RES.indexOf(l.res):-1;cnt[i<0?'x':i]++});
+  $('#stats').innerHTML='<span><b>'+db.clients.length+'</b> clients</span><span><b>'+cnt.x+'</b> jamais appelés</span><span><b>'+cnt[0]+'</b> RDV posés</span><span><b>'+cnt[1]+'</b> pas décroché</span><span><b>'+cnt[3]+'</b> refus</span>';
+  var rows=db.clients.filter(function(c){
+    var l=(h[c.id]||[])[0],i=l?RES.indexOf(l.res):-1,st=i<0?'x':String(i);
+    if(f!=='all'&&st!==f)return false;
+    if(!q)return true;
+    return [c.nom,c.ville,c.tel,c.adresse,c.agenda].join(' ').toLowerCase().indexOf(q)>=0||String(c.tel||'').replace(/\s/g,'').indexOf(q.replace(/\s/g,''))>=0;
+  });
+  if(!rows.length){$('#list').innerHTML='<p class="empty">Aucun client ne correspond.</p>';return}
+  $('#list').innerHTML=rows.map(function(c){
+    var hs=h[c.id]||[],l=hs[0],i=l?RES.indexOf(l.res):-1;
+    var tag=i>=0?'<span class="tag t-'+i+'">'+esc(l.res)+'</span>':'<span class="tag t-x">Pas encore appelé</span>';
+    var last=i>=0?'<div class="last"><b>'+esc(l.vendeur)+'</b> · '+esc(fmt(l.at))+' · '+esc(l.res)+(l.note?'<br>'+esc(l.note):'')+(hs.length>1?'<br><span class="sub">'+hs.length+' appels au total</span>':'')+'</div>':'';
+    var info=[['Type',c.type],['Statut',c.statut],['Date RDV',c.date],['Reporté au',c.reporte],['Adresse',[c.adresse,c.ville].filter(Boolean).join(', ')],['Logement',[c.logement,c.etage].filter(Boolean).join(', ')],['Personnes',c.pers],['Agenda',c.agenda],['Commentaire',c.commentaire],['Suivi',c.suivi]].filter(function(x){return x[1]}).map(function(x){return '<div><span>'+x[0]+' :</span> '+esc(x[1])+'</div>'}).join('');
+    var hl=hs.length?'<ul class="hist">'+hs.map(function(x){return '<li><b>'+esc(x.vendeur)+'</b> · '+esc(fmt(x.at))+' · '+esc(x.res)+(x.note?' — '+esc(x.note):'')+'</li>'}).join('')+'</ul>':'';
+    return '<article class="card"><div class="top"><div><div class="name">'+esc(c.nom)+'</div><div class="sub">'+esc(c.ville)+(c.tel?' · <a class="tel" href="tel:'+esc(c.tel)+'">'+esc(c.tel)+'</a>':' · pas de numéro')+'</div></div>'+tag+'</div>'+last+
+      '<div class="acts">'+RES.map(function(r,k){return '<button class="a-'+k+'" data-call="'+k+'" data-id="'+esc(c.id)+'">'+r+'</button>'}).join('')+'</div>'+
+      '<details><summary>Fiche et historique</summary><div class="info">'+info+'</div>'+hl+'<button class="link" data-edit="'+esc(c.id)+'">Modifier la fiche</button></details></article>';
+  }).join('');
+}
+$('#q').addEventListener('input',render);$('#f').addEventListener('change',render);
+
+$('#list').addEventListener('click',function(e){
+  var b=e.target.closest('[data-call]');
+  if(b){
+    if(!me){msg('Choisis d’abord ton prénom en haut (Je suis…).');window.scrollTo(0,0);return}
+    var id=b.getAttribute('data-id'),c=db.clients.filter(function(x){return x.id===id})[0];
+    pending={id:id,res:RES[+b.getAttribute('data-call')]};
+    $('#cTitle').textContent=pending.res+' · '+c.nom;$('#cNote').value='';$('#dCall').hidden=false;return;
+  }
+  var ed=e.target.closest('[data-edit]');if(ed)openCli(ed.getAttribute('data-edit'));
+});
+document.querySelectorAll('[data-close]').forEach(function(b){b.onclick=function(){b.closest('.overlay').hidden=true}});
+async function save(change,label){
+  busy=true;msg('Enregistrement…');
+  try{await push(change,label);msg('')}catch(e){msg('Pas enregistré : '+e.message)}
+  busy=false;render();
+}
+$('#fCall').addEventListener('submit',function(e){
+  e.preventDefault();if(!pending)return;var p=pending;pending=null;$('#dCall').hidden=true;
+  var a={clientId:p.id,res:p.res,vendeur:me,note:$('#cNote').value.trim().slice(0,500),at:Date.now()};
+  save(function(d){d.appels.push(a)},'Appel');
+});
+function openCli(id){
+  editId=id||null;var c=id?db.clients.filter(function(x){return x.id===id})[0]:{};
+  $('#kTitle').textContent=id?'Modifier la fiche':'Nouveau client';
+  FIELDS.forEach(function(k){$('#k_'+k).value=c[k]||''});$('#dCli').hidden=false;
+}
+$('#add').onclick=function(){openCli(null)};
+$('#fCli').addEventListener('submit',function(e){
+  e.preventDefault();var v={};FIELDS.forEach(function(k){v[k]=$('#k_'+k).value.trim().slice(0,1000)});
+  if(!v.nom)return;var id=editId||('n'+Date.now().toString(36));$('#dCli').hidden=true;
+  save(function(d){var c=d.clients.filter(function(x){return x.id===id})[0];if(c)Object.assign(c,v);else d.clients.unshift(Object.assign({id:id},v))},'Fiche');
+});
+
+drawMe();
+if(code){$('#code').value=code;start()}else showGate();
+setInterval(refresh,30000);
+})();
+</script>
+</body>
+</html>
