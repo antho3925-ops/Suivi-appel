@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
 <title>Suivi des appels</title>
+<meta name="robots" content="noindex, nofollow">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -54,9 +55,9 @@ label{font-size:13px;color:var(--mute);display:grid;gap:3px}
 
 <form id="gate" hidden>
   <h1>Suivi des appels</h1>
-  <label>Code d'accès<input id="code" autocomplete="off" autocapitalize="off" required></label>
+  <input id="code" type="hidden">
   <label id="tokWrap" hidden>Jeton GitHub (une seule fois, pour Anthony)<input id="tok" autocomplete="off"></label>
-  <button class="btn pri" type="submit">Entrer</button>
+  <button class="btn pri" type="submit">Valider</button>
   <div id="gmsg" class="sub"></div>
 </form>
 
@@ -118,7 +119,7 @@ var DATA_PATH='data.enc.json',DATA_BRANCH='data';
 function $(s){return document.querySelector(s)}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
-var code=ls('vns_code'),me=ls('vns_vendeur'),cfg=null,db={clients:[],appels:[]},sha=null,busy=false,pending=null,editId=null;
+var code='vns-genpd-vvwvd',me=ls('vns_vendeur'),cfg=null,db={clients:[],appels:[]},sha=null,busy=false,pending=null,editId=null;
 
 /* ---------- chiffrement (le code d'accès sert de clé) ---------- */
 var te=new TextEncoder(),td=new TextDecoder(),keys={};
@@ -187,14 +188,14 @@ async function start(){
       var box=await enc(cfg);
       await gh('PUT','/contents/config.enc.json',{message:'Configuration',content:b64(te.encode(JSON.stringify(box)))});
     }else{await pull()}
-    ls('vns_code',code);$('#gate').hidden=true;$('#app').hidden=false;render();
+    $('#gate').hidden=true;$('#app').hidden=false;render();
   }catch(e){
-    if(e.message==='CODE'){ls('vns_code','');showGate('Code incorrect.',!cfg)}
+    if(e.message==='CODE'){showGate('Données illisibles.',!cfg)}
     else if(e.status===401||e.status===403||e.status===404){showGate('Accès GitHub refusé ('+e.status+'). Vérifie le jeton.',true);cfg=null}
     else showGate('Erreur de connexion, réessaie.',false);
   }
 }
-$('#gate').addEventListener('submit',function(e){e.preventDefault();code=$('#code').value.trim().toLowerCase();keys={};start()});
+$('#gate').addEventListener('submit',function(e){e.preventDefault();start()});
 async function refresh(){
   if(busy||!cfg||!$('#dCall').hidden||!$('#dCli').hidden||$('#app').hidden)return;
   try{await pull();render()}catch(e){}
