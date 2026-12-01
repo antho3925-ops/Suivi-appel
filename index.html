@@ -282,6 +282,8 @@ function canton(c){
   return '';
 }
 function conseiller(c){var a=String(c.agenda||'').trim();if(!a)return 'Non renseigné';var w=a.split('(')[0].replace(/\b[A-Z]{2}(\/[A-Z]{2})+\b/g,'').trim().toUpperCase();return w==='INCONNU'?'Non renseigné':w}
+/* Un refus reste un refus (sauf si un RDV est posé ensuite). */
+function stat(hs){if(!hs.length)return -1;for(var k=0;k<hs.length;k++){if(hs[k].res==='RDV posé')break;if(/^refus/i.test(hs[k].res))return 3}return RES.indexOf(hs[0].res)}
 function pers(c){var n=parseInt(c.pers,10);return n>0?n:null}
 function initials(n){return String(n||'?').split(/[\s\/-]+/).filter(Boolean).slice(0,2).map(function(w){return w[0].toUpperCase()}).join('')}
 function fillSel(id,vals,label){
@@ -295,14 +297,14 @@ function render(){
   fillSel('#fa',Array.from(new Set(db.clients.map(conseiller))).sort(function(a,b){return (a==='Non renseigné')-(b==='Non renseigné')||a.localeCompare(b)}),'Conseiller : tous');
   var fc=$('#fc').value,fa=$('#fa').value;
   var scope=db.clients.filter(function(c){return (fc==='all'||canton(c)===fc)&&(fa==='all'||conseiller(c)===fa)});
-  scope.forEach(function(c){var l=(h[c.id]||[])[0],i=l?RES.indexOf(l.res):-1;cnt[i<0?'x':i]++});
+  scope.forEach(function(c){var i=stat(h[c.id]||[]);cnt[i<0?'x':i]++});
   var rd={};VENDEURS.forEach(function(v){rd[v]={}});db.appels.forEach(function(a){if(a.res==='RDV posé'&&rd[a.vendeur])rd[a.vendeur][a.clientId]=1});
   var rk=VENDEURS.map(function(v){return [v,Object.keys(rd[v]).length]}).sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0])});
   $('#board').innerHTML='<span>RDV posés :</span>'+rk.map(function(x,i){return '<span'+(i===0&&x[1]>0?' class="lead"':'')+'>'+esc(x[0])+' <b>'+x[1]+'</b></span>'}).join('');
   var S=[['x','Jamais appelés','#8a96a8'],['0','RDV posés','var(--ok)'],['1','Pas décroché','var(--nr)'],['2','À rappeler','var(--cb)'],['3','Refus','var(--ko)']];
   $('#stats').innerHTML=S.map(function(x){return '<button class="stat'+(f===x[0]?' on':'')+'" data-st="'+x[0]+'"><b>'+cnt[x[0]]+'</b><span><i class="dot" style="background:'+x[2]+'"></i>'+x[1]+'</span></button>'}).join('');
   var rows=scope.filter(function(c){
-    var l=(h[c.id]||[])[0],i=l?RES.indexOf(l.res):-1,st=i<0?'x':String(i);
+    var i=stat(h[c.id]||[]),st=i<0?'x':String(i);
     if(f==='all'?st==='3':st!==f)return false;
     if(!q)return true;
     return [c.nom,c.ville,c.tel,c.adresse,c.agenda,canton(c)].join(' ').toLowerCase().indexOf(q)>=0||String(c.tel||'').replace(/\s/g,'').indexOf(q.replace(/\s/g,''))>=0;
@@ -311,7 +313,7 @@ function render(){
   $('#count').textContent=rows.length+(rows.length>1?' clients affichés':' client affiché')+' sur '+db.clients.length+(f==='all'&&cnt[3]?' · '+cnt[3]+(cnt[3]>1?' refus masqués':' refus masqué')+' (voir « Refus »)':'');
   if(!rows.length){$('#list').innerHTML='<p class="empty">Aucun client ne correspond.</p>';return}
   $('#list').innerHTML=rows.map(function(c){
-    var hs=h[c.id]||[],l=hs[0],i=l?RES.indexOf(l.res):-1,ct=canton(c),co=conseiller(c);
+    var hs=h[c.id]||[],i=stat(hs),l=i===3?hs.filter(function(x){return x.res==='Refusé'})[0]:hs[0],ct=canton(c),co=conseiller(c);
     var tag=i>=0?'<span class="tag t-'+i+'">'+esc(l.res)+'</span>':'<span class="tag t-x">Pas appelé</span>';
     var last=i>=0?'<div class="last"><b>'+esc(l.vendeur)+'</b> · '+esc(fmt(l.at))+' · '+esc(l.res)+(l.note?'<br>'+esc(l.note):'')+(hs.length>1?'<br><span class="sub">'+hs.length+' appels au total</span>':'')+'</div>':'';
     var info=[['Type',c.type],['Statut',c.statut],['Date RDV',c.date],['Reporté au',c.reporte],['Adresse',[c.adresse,c.ville].filter(Boolean).join(', ')],['Logement',[c.logement,c.etage].filter(Boolean).join(', ')],['Personnes',pers(c)===null?'Inconnu':pers(c)],['Agenda',c.agenda],['Commentaire',c.commentaire],['Suivi',c.suivi]].filter(function(x){return x[1]}).map(function(x){return '<div><span>'+x[0]+' :</span> '+esc(x[1])+'</div>'}).join('');
