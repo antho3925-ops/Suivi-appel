@@ -71,6 +71,10 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);font-size:14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 label{font-size:13px;color:var(--mute);display:grid;gap:3px}
 [hidden]{display:none!important}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.tab{font:inherit;font-size:15px;font-weight:600;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.06);color:#fff;border-radius:12px;padding:9px 14px;cursor:pointer;min-height:42px}
+.tab span{font-weight:500;opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
+.tab.on{background:linear-gradient(135deg,#fff,#ece9ff);color:#2e1065;border-color:#fff}
 /* thème dégradé */
 body{background:linear-gradient(180deg,#eef0ff 0%,#f6f4ff 40%,#f7f8fc 100%) fixed}
 header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,211,0) 45%),linear-gradient(125deg,#0b1030 0%,#1e1b6b 45%,#4c1d95 75%,#7e22ce 100%);color:#fff;border-bottom:0;padding:26px 0 22px}
@@ -104,8 +108,9 @@ header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,21
 <div id="app">
 <header><div class="wrap">
   <div class="top1"><div><h1>Suivi des appels</h1>
-  <p class="hsub">Challenge VNS · qui a appelé, quand, et le résultat.</p></div>
+  <p class="hsub">Qui a appelé, quand, et le résultat.</p></div>
   <div class="board" id="board"></div></div>
+  <div class="tabs" id="tabs"></div>
   <div class="me" id="me"></div>
   <div class="stats" id="stats"></div>
 </div></header>
@@ -156,6 +161,7 @@ header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,21
     <label>Étage<input id="k_etage"></label>
     <label>Personnes<input id="k_pers"></label>
     <label>Agenda (conseiller)<input id="k_agenda"></label>
+    <label>Section<select id="k_section"><option value="vns">Secteur VNS</option><option value="jc200">Jeux concours 200.-</option><option value="everlife">Everlife</option></select></label>
   </div>
   <label>Commentaire<textarea id="k_commentaire" rows="2"></textarea></label>
   <label>Suivi<textarea id="k_suivi" rows="2"></textarea></label>
@@ -166,12 +172,13 @@ header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,21
 (function(){
 var VENDEURS=['Adrien','Anthony','Charlène','Rade','Sofiane'];
 var RES=['RDV posé','Pas décroché','À rappeler','Refusé'];
-var FIELDS=['nom','tel','ville','adresse','type','statut','date','reporte','logement','etage','pers','agenda','commentaire','suivi'];
+var SECTIONS=[['vns','Secteur VNS'],['jc200','Jeux concours 200.-'],['everlife','Everlife']];
+var FIELDS=['section','nom','tel','ville','adresse','type','statut','date','reporte','logement','etage','pers','agenda','commentaire','suivi'];
 var DATA_PATH='data.enc.json',DATA_BRANCH='data';
 function $(s){return document.querySelector(s)}
 function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function ls(k,v){try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch(e){return ''}}
-var code='vns-genpd-vvwvd',me=ls('vns_vendeur'),db={clients:[],appels:[]},busy=false,pending=null,editId=null;
+var code='vns-genpd-vvwvd',me=ls('vns_vendeur'),SEC=ls('vns_section')||'vns',db={clients:[],appels:[]},busy=false,pending=null,editId=null;
 
 /* ---------- chiffrement (le code d'accès sert de clé) ---------- */
 var te=new TextEncoder(),td=new TextDecoder(),keys={};
@@ -284,6 +291,7 @@ function canton(c){
 function conseiller(c){var a=String(c.agenda||'').trim();if(!a)return 'Non renseigné';var w=a.split('(')[0].replace(/\b[A-Z]{2}(\/[A-Z]{2})+\b/g,'').trim().toUpperCase();return w==='INCONNU'?'Non renseigné':w}
 /* Un refus reste un refus (sauf si un RDV est posé ensuite). */
 function stat(hs){if(!hs.length)return -1;for(var k=0;k<hs.length;k++){if(hs[k].res==='RDV posé')break;if(/^refus/i.test(hs[k].res))return 3}return RES.indexOf(hs[0].res)}
+function sec(c){return c.section==='jc200'||c.section==='everlife'?c.section:'vns'}
 function pers(c){var n=parseInt(c.pers,10);return n>0?n:null}
 function initials(n){return String(n||'?').split(/[\s\/-]+/).filter(Boolean).slice(0,2).map(function(w){return w[0].toUpperCase()}).join('')}
 function fillSel(id,vals,label){
@@ -296,9 +304,12 @@ function render(){
   fillSel('#fc',Array.from(new Set(db.clients.map(canton).filter(Boolean))).sort(),'Canton : tous');
   fillSel('#fa',Array.from(new Set(db.clients.map(conseiller))).sort(function(a,b){return (a==='Non renseigné')-(b==='Non renseigné')||a.localeCompare(b)}),'Conseiller : tous');
   var fc=$('#fc').value,fa=$('#fa').value;
-  var scope=db.clients.filter(function(c){return (fc==='all'||canton(c)===fc)&&(fa==='all'||conseiller(c)===fa)});
+  var sc={};SECTIONS.forEach(function(x){sc[x[0]]=0});db.clients.forEach(function(c){sc[sec(c)]=(sc[sec(c)]||0)+1});
+  $('#tabs').innerHTML=SECTIONS.map(function(x){return '<button class="tab'+(SEC===x[0]?' on':'')+'" data-sec="'+x[0]+'">'+esc(x[1])+' <span>'+(sc[x[0]]||0)+'</span></button>'}).join('');
+  var scope=db.clients.filter(function(c){return sec(c)===SEC&&(fc==='all'||canton(c)===fc)&&(fa==='all'||conseiller(c)===fa)});
   scope.forEach(function(c){var i=stat(h[c.id]||[]);cnt[i<0?'x':i]++});
-  var rd={};VENDEURS.forEach(function(v){rd[v]={}});db.appels.forEach(function(a){if(a.res==='RDV posé'&&rd[a.vendeur])rd[a.vendeur][a.clientId]=1});
+  var inSec={};db.clients.forEach(function(c){if(sec(c)===SEC)inSec[c.id]=1});
+  var rd={};VENDEURS.forEach(function(v){rd[v]={}});db.appels.forEach(function(a){if(a.res==='RDV posé'&&rd[a.vendeur]&&inSec[a.clientId])rd[a.vendeur][a.clientId]=1});
   var rk=VENDEURS.map(function(v){return [v,Object.keys(rd[v]).length]}).sort(function(a,b){return b[1]-a[1]||a[0].localeCompare(b[0])});
   $('#board').innerHTML='<span>RDV posés :</span>'+rk.map(function(x,i){return '<span'+(i===0&&x[1]>0?' class="lead"':'')+'>'+esc(x[0])+' <b>'+x[1]+'</b></span>'}).join('');
   var S=[['x','Jamais appelés','#8a96a8'],['0','RDV posés','var(--ok)'],['1','Pas décroché','var(--nr)'],['2','À rappeler','var(--cb)'],['3','Refus','var(--ko)']];
@@ -310,8 +321,8 @@ function render(){
     return [c.nom,c.ville,c.tel,c.adresse,c.agenda,canton(c)].join(' ').toLowerCase().indexOf(q)>=0||String(c.tel||'').replace(/\s/g,'').indexOf(q.replace(/\s/g,''))>=0;
   });
   var fs=$('#fs').value;if(fs!=='def')rows=rows.map(function(c,i){return [c,i]}).sort(function(a,b){var x=pers(a[0]),y=pers(b[0]);if(x===null&&y===null)return a[1]-b[1];if(x===null)return 1;if(y===null)return -1;return (fs==='desc'?y-x:x-y)||a[1]-b[1]}).map(function(a){return a[0]});
-  $('#count').textContent=rows.length+(rows.length>1?' clients affichés':' client affiché')+' sur '+db.clients.length+(f==='all'&&cnt[3]?' · '+cnt[3]+(cnt[3]>1?' refus masqués':' refus masqué')+' (voir « Refus »)':'');
-  if(!rows.length){$('#list').innerHTML='<p class="empty">Aucun client ne correspond.</p>';return}
+  $('#count').textContent=rows.length+(rows.length>1?' clients affichés':' client affiché')+' sur '+(sc[SEC]||0)+(f==='all'&&cnt[3]?' · '+cnt[3]+(cnt[3]>1?' refus masqués':' refus masqué')+' (voir « Refus »)':'');
+  if(!rows.length){$('#list').innerHTML='<p class="empty">'+((sc[SEC]||0)?'Aucun client ne correspond.':'Aucun client dans cette section pour l’instant. Ajoute-les avec « + Client ».')+'</p>';return}
   $('#list').innerHTML=rows.map(function(c){
     var hs=h[c.id]||[],i=stat(hs),l=i===3?hs.filter(function(x){return x.res==='Refusé'})[0]:hs[0],ct=canton(c),co=conseiller(c);
     var tag=i>=0?'<span class="tag t-'+i+'">'+esc(l.res)+'</span>':'<span class="tag t-x">Pas appelé</span>';
@@ -326,6 +337,7 @@ function render(){
   }).join('');
 }
 $('#q').addEventListener('input',render);$('#f').addEventListener('change',render);$('#fc').addEventListener('change',render);$('#fa').addEventListener('change',render);$('#fs').addEventListener('change',render);
+$('#tabs').addEventListener('click',function(e){var b=e.target.closest('[data-sec]');if(!b)return;SEC=b.getAttribute('data-sec');ls('vns_section',SEC);render()});
 $('#stats').addEventListener('click',function(e){var b=e.target.closest('[data-st]');if(!b)return;var v=b.getAttribute('data-st');$('#f').value=$('#f').value===v?'all':v;render()});
 
 $('#list').addEventListener('click',function(e){
@@ -352,7 +364,7 @@ $('#fCall').addEventListener('submit',function(e){
 function openCli(id){
   editId=id||null;var c=id?db.clients.filter(function(x){return x.id===id})[0]:{};
   $('#kTitle').textContent=id?'Modifier la fiche':'Nouveau client';
-  FIELDS.forEach(function(k){$('#k_'+k).value=c[k]||''});$('#dCli').hidden=false;
+  FIELDS.forEach(function(k){$('#k_'+k).value=c[k]||''});$('#k_section').value=id?sec(c):SEC;$('#dCli').hidden=false;
 }
 $('#add').onclick=function(){openCli(null)};
 $('#fCli').addEventListener('submit',function(e){
