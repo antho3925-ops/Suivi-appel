@@ -161,7 +161,7 @@ header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,21
     <label>Étage<input id="k_etage"></label>
     <label>Personnes<input id="k_pers"></label>
     <label>Agenda (conseiller)<input id="k_agenda"></label>
-    <label>Section<select id="k_section"><option value="vns">Secteur VNS</option><option value="jc200">Jeux concours 200.-</option><option value="everlife">Everlife</option></select></label>
+    <label>Section<select id="k_section"><option value="vns">Secteur VNS</option><option value="jc200">Jeux concours 200.-</option><option value="everlife">Everlife</option><option value="foire">Foire de Genève</option></select></label>
   </div>
   <label>Commentaire<textarea id="k_commentaire" rows="2"></textarea></label>
   <label>Suivi<textarea id="k_suivi" rows="2"></textarea></label>
@@ -172,7 +172,7 @@ header{background:radial-gradient(120% 140% at 100% 0%,#c026d3 0%,rgba(192,38,21
 (function(){
 var VENDEURS=['Adrien','Anthony','Charlène','Rade','Sofiane'];
 var RES=['RDV posé','Pas décroché','À rappeler','Refusé'];
-var SECTIONS=[['vns','Secteur VNS'],['jc200','Jeux concours 200.-'],['everlife','Everlife']];
+var SECTIONS=[['vns','Secteur VNS'],['jc200','Jeux concours 200.-'],['everlife','Everlife'],['foire','Foire de Genève']];
 var FIELDS=['section','nom','tel','ville','adresse','type','statut','date','reporte','logement','etage','pers','agenda','commentaire','suivi'];
 var DATA_PATH='data.enc.json',DATA_BRANCH='data';
 function $(s){return document.querySelector(s)}
@@ -292,7 +292,7 @@ function canton(c){
 function conseiller(c){var a=String(c.agenda||'').trim();if(!a)return 'Non renseigné';var w=a.split('(')[0].replace(/\b[A-Z]{2}(\/[A-Z]{2})+\b/g,'').trim().toUpperCase();return w==='INCONNU'?'Non renseigné':w}
 /* Un refus reste un refus (sauf si un RDV est posé ensuite). */
 function stat(hs){if(!hs.length)return -1;for(var k=0;k<hs.length;k++){if(hs[k].res==='RDV posé')break;if(/^refus/i.test(hs[k].res))return 3}return RES.indexOf(hs[0].res)}
-function sec(c){return c.section==='jc200'||c.section==='everlife'?c.section:'vns'}
+function sec(c){return c.section==='jc200'||c.section==='everlife'||c.section==='foire'?c.section:'vns'}
 function pers(c){var n=parseInt(c.pers,10);return n>0?n:null}
 function initials(n){return String(n||'?').split(/[\s\/-]+/).filter(Boolean).slice(0,2).map(function(w){return w[0].toUpperCase()}).join('')}
 function fillSel(id,vals,label){
